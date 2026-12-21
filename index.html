@@ -1,0 +1,117 @@
+
+{% extends "base.html" %}
+
+{% block title %}Home | ResiLink{% endblock %}
+
+{% block content %}
+
+<section class="hero">
+    <div class="hero-content">
+        <span class="badge">🚨 Smart Emergency Coordination</span>
+
+        <h1>Help Is Just <span>One Click Away</span></h1>
+
+        <p>
+            ResiLink connects people with nearby emergency services
+            during critical situations. Share your location and get
+            help faster.
+        </p>
+
+        <div class="hero-buttons">
+            {% if session.get('user_id') %}
+                <a href="{{ url_for('dashboard') }}" class="btn btn-danger">
+                    Open Emergency Dashboard
+                </a>
+            {% else %}
+                <a href="{{ url_for('register') }}" class="btn btn-danger">
+                    Get Started
+                </a>
+
+                <a href="{{ url_for('login') }}" class="btn btn-outline">
+                    Login
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="hero-icon">
+        <div class="emergency-circle">
+            <span>🚑</span>
+            <span>🚒</span>
+            <span>🚓</span>
+            <strong>SOS</strong>
+        </div>
+    </div>
+</section>
+
+<section class="services-section">
+    <div class="section-heading">
+        <span class="badge">OUR SERVICES</span>
+        <h2>Emergency Support When It Matters</h2>
+        <p>Find the right type of emergency assistance.</p>
+    </div>
+
+    <div class="service-grid">
+        <div class="service-card">
+            <div class="service-icon">🚑</div>
+            <h3>Ambulance</h3>
+            <p>Locate nearby ambulance services during medical emergencies.</p>
+        </div>
+
+        <div class="service-card">
+            <div class="service-icon">🏥</div>
+            <h3>Hospitals</h3>
+            <p>Find nearby hospitals for urgent medical assistance.</p>
+        </div>
+
+        <div class="service-card">
+            <div class="service-icon">🚓</div>
+            <h3>Police</h3>
+            <p>Identify nearby police services when safety is at risk.</p>
+        </div>
+
+        <div class="service-card">
+            <div class="service-icon">🚒</div>
+            <h3>Fire Services</h3>
+            <p>Find fire and rescue services during fire-related emergencies.</p>
+        </div>
+    </div>
+</section>
+
+<section class="how-section">
+    <div class="section-heading">
+        <span class="badge">HOW IT WORKS</span>
+        <h2>Three Simple Steps</h2>
+    </div>
+
+    <div class="steps-grid">
+        <div class="step-card">
+            <div class="step-number">01</div>
+            <h3>Create an Account</h3>
+            <p>Register and open your ResiLink dashboard.</p>
+        </div>
+
+        <div class="step-card">
+            <div class="step-number">02</div>
+            <h3>Press the SOS Button</h3>
+            <p>Allow location access so your coordinates can be shared.</p>
+        </div>
+
+        <div class="step-card">
+            <div class="step-number">03</div>
+            <h3>Find Nearby Services</h3>
+            <p>View nearby services and your emergency request status.</p>
+        </div>
+    </div>
+</section>
+
+<section class="safety-note">
+    <h3>⚠️ Important Safety Notice</h3>
+    <p>
+        This is a student demonstration project. It does not automatically
+        contact real emergency responders or guarantee assistance.
+        In a real emergency in India, call 112 directly.
+    </p>
+</section>
+
+{% endblock %}

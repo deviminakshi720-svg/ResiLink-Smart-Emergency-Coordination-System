@@ -1,0 +1,148 @@
+
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - ResiLink{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h1>🛡️ ResiLink Admin Dashboard</h1>
+    <p>Monitor emergency requests and service alerts.</p>
+
+    <div class="stats">
+        <div class="card">
+            <h3>Total Emergencies</h3>
+            <h2>{{ emergencies|length }}</h2>
+        </div>
+
+        <div class="card">
+            <h3>Pending Emergencies</h3>
+            <h2>
+                {{ emergencies|selectattr("status", "equalto", "Pending")|list|length }}
+            </h2>
+        </div>
+
+        <div class="card">
+            <h3>Service Alerts</h3>
+            <h2>{{ alerts|length }}</h2>
+        </div>
+    </div>
+
+    <h2>🚨 Emergency Requests</h2>
+
+    {% if emergencies %}
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>User</th>
+                    <th>Emergency</th>
+                    <th>Location</th>
+                    <th>Date & Time</th>
+                    <th>Status</th>
+                    <th>Update Status</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for emergency in emergencies %}
+                <tr>
+                    <td>#{{ emergency.id }}</td>
+
+                    <td>
+                        {{ emergency.user_name }}<br>
+                        <small>{{ emergency.user_email }}</small>
+                    </td>
+
+                    <td>
+                        {{ emergency.emergency_type }}<br>
+                        <small>{{ emergency.description }}</small>
+                    </td>
+
+                    <td>
+                        {{ emergency.latitude }},
+                        {{ emergency.longitude }}
+                        <br>
+                        <a
+                            href="https://www.google.com/maps?q={{ emergency.latitude }},{{ emergency.longitude }}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            View Map
+                        </a>
+                    </td>
+
+                    <td>{{ emergency.created_at }}</td>
+
+                    <td>
+                        <strong>{{ emergency.status }}</strong>
+                    </td>
+
+                    <td>
+                        <form
+                            method="POST"
+                            action="{{ url_for('update_status', emergency_id=emergency.id) }}"
+                        >
+                            <select name="status" required>
+                                {% for status in statuses %}
+                                <option
+                                    value="{{ status }}"
+                                    {% if emergency.status == status %}selected{% endif %}
+                                >
+                                    {{ status }}
+                                </option>
+                                {% endfor %}
+                            </select>
+
+                            <button type="submit">Update</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% else %}
+    <p>No emergency requests have been recorded yet.</p>
+    {% endif %}
+
+    <h2>📢 Internal Service Alerts</h2>
+
+    {% if alerts %}
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Alert ID</th>
+                    <th>Emergency ID</th>
+                    <th>Service</th>
+                    <th>Message</th>
+                    <th>Created At</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for alert in alerts %}
+                <tr>
+                    <td>{{ alert.id }}</td>
+                    <td>#{{ alert.emergency_id }}</td>
+                    <td>{{ alert.service_name }}</td>
+                    <td>{{ alert.message }}</td>
+                    <td>{{ alert.created_at }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% else %}
+    <p>No internal service alerts are available yet.</p>
+    {% endif %}
+
+    <br>
+    <a href="{{ url_for('logout') }}" class="button">
+        Logout
+    </a>
+</div>
+{% endblock %}

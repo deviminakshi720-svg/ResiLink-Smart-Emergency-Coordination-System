@@ -1,0 +1,237 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}ResiLink | Emergency Assistance{% endblock %}</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    {% block head %}{% endblock %}
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f4f7fb;
+            color: #172b4d;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .navbar {
+            background: #12315a;
+            color: white;
+            padding: 14px 22px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.12);
+        }
+
+        .nav-container {
+            max-width: 1250px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .logo {
+            color: white;
+            font-size: 24px;
+            font-weight: 800;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .nav-links a {
+            color: white;
+            text-decoration: none;
+            padding: 10px 13px;
+            border-radius: 7px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background 0.2s ease;
+        }
+
+        .nav-links a:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .nav-links .nav-login {
+            background: #2563eb;
+        }
+
+        .nav-links .nav-register {
+            background: #ffffff;
+            color: #12315a;
+        }
+
+        .nav-links .nav-sos {
+            background: #dc2626;
+            color: white;
+        }
+
+        .nav-links .nav-sos:hover {
+            background: #b91c1c;
+        }
+
+        .main-container {
+            width: 100%;
+            max-width: 1300px;
+            margin: 0 auto;
+            padding: 22px;
+            flex: 1;
+        }
+
+        .alert {
+            padding: 13px 16px;
+            margin-bottom: 16px;
+            border-radius: 8px;
+            line-height: 1.5;
+        }
+
+        .alert-success {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .alert-danger,
+        .alert-error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .alert-warning {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .alert-info {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .footer {
+            margin-top: auto;
+            padding: 20px 15px;
+            text-align: center;
+            background: #102744;
+            color: #ffffff;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .footer p {
+            margin: 4px 0;
+        }
+
+        .footer-note {
+            color: #d5e0ef;
+            font-size: 12px;
+        }
+
+        @media (max-width: 650px) {
+            .navbar {
+                padding: 14px;
+            }
+
+            .nav-container {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .nav-links {
+                width: 100%;
+                gap: 5px;
+            }
+
+            .nav-links a {
+                padding: 9px 10px;
+                font-size: 13px;
+            }
+
+            .main-container {
+                padding: 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header class="navbar">
+        <div class="nav-container">
+
+            <a href="{{ url_for('index') }}" class="logo">
+                🚨 ResiLink
+            </a>
+
+            <nav class="nav-links">
+                <a href="{{ url_for('index') }}">Home</a>
+
+                {% if session.get('user_id') %}
+                    <a href="{{ url_for('dashboard') }}">Dashboard</a>
+                    <a href="{{ url_for('logout') }}">Logout</a>
+                {% else %}
+                    <a href="{{ url_for('login') }}" class="nav-login">Login</a>
+                    <a href="{{ url_for('register') }}" class="nav-register">Register</a>
+
+                    {# Guest SOS opens the dashboard without login.
+                       The Flask /dashboard route must be public for this to work. #}
+                    <a href="{{ url_for('dashboard') }}" class="nav-sos">
+                        🚨 Guest SOS
+                    </a>
+                {% endif %}
+
+                {% if session.get('is_admin') %}
+                    <a href="{{ url_for('admin') }}">Admin Panel</a>
+                {% endif %}
+            </nav>
+
+        </div>
+    </header>
+
+    <main class="main-container">
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+
+    </main>
+
+    <footer class="footer">
+        <p>
+            © 2026 ResiLink — Smart Emergency Coordination System
+        </p>
+
+        <p class="footer-note">
+            Demo project only. This application does not automatically
+            contact or dispatch real emergency services. In a real
+            emergency, contact your local emergency services directly.
+        </p>
+    </footer>
+</body>
+</html>

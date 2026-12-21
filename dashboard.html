@@ -1,0 +1,418 @@
+
+{% extends "base.html" %}
+
+{% block title %}Emergency Dashboard | ResiLink{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+.dashboard{max-width:1200px;margin:25px auto;padding:20px;color:#172b4d}
+.page-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:15px;margin-bottom:22px}
+.page-header h1{margin-bottom:6px;font-size:30px;color:#12315a}
+.muted{color:#64748b;font-size:14px}
+.dashboard-grid{display:grid;grid-template-columns:minmax(280px,.85fr) minmax(320px,1.4fr);gap:22px;align-items:start}
+.panel{background:#fff;padding:22px;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 5px 20px rgba(15,39,70,.06);margin-bottom:20px}
+.panel h2{margin-top:0;color:#12315a;font-size:21px}
+.field-label{display:block;margin:15px 0 8px;font-weight:600}
+.field-select{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;font:inherit}
+.sos-button{width:100%;padding:15px;margin-top:18px;color:#fff;background:#dc2626;border:none;border-radius:10px;font-size:17px;font-weight:700;cursor:pointer}
+.sos-button:hover{background:#b91c1c}
+.sos-button:disabled{opacity:.6;cursor:not-allowed}
+.secondary-button{padding:10px 14px;background:#eaf2ff;color:#174ea6;border:1px solid #c7dcff;border-radius:8px;cursor:pointer;font-weight:600}
+.status-message{margin-top:14px;line-height:1.6;overflow-wrap:anywhere}
+.location-status{margin:12px 0;padding:10px;border-radius:8px;background:#f1f5f9;color:#475569;font-size:14px}
+#resilink-map{width:100%;height:380px;border-radius:12px;z-index:1}
+.service-list{display:grid;gap:13px}
+.service-card{padding:16px;border:1px solid #dbe5f0;border-radius:12px;background:#fbfdff}
+.service-card h3{margin:0 0 12px;color:#12315a;font-size:17px}
+.service-card p{margin:7px 0;color:#475569;font-size:14px;overflow-wrap:anywhere}
+.service-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.metric{padding:12px;background:#eef5ff;border-radius:9px}
+.metric-label{display:block;margin-bottom:5px;color:#52647b;font-size:12px}
+.metric-value{color:#12315a;font-size:17px;font-weight:700}
+.map-link{display:inline-block;margin-top:8px;color:#175cd3;font-weight:600;text-decoration:none}
+.map-link:hover{text-decoration:underline}
+.demo-notice{padding:12px;margin-top:15px;border-radius:8px;background:#fff7ed;color:#9a3412;font-size:13px;line-height:1.6}
+.account-notice{padding:10px 12px;background:#eff6ff;border-radius:8px;color:#1d4ed8;font-size:13px}
+@media(max-width:760px){.dashboard{padding:12px}.dashboard-grid{grid-template-columns:1fr}#resilink-map{height:300px}}
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="dashboard">
+
+    <div class="page-header">
+        <div>
+            <h1>Emergency Dashboard</h1>
+            <p class="muted">Find nearby emergency services and view estimated travel time.</p>
+        </div>
+        <button type="button" class="secondary-button" id="refresh-services">Refresh Services</button>
+    </div>
+
+    <div class="dashboard-grid">
+        <section>
+            <div class="panel">
+                <h2>Emergency SOS</h2>
+                <p class="muted">Select your emergency type and submit your current GPS location.</p>
+
+                {% if session.get("user_id") %}
+                    <p class="account-notice">Logged in as {{ session.get("user_name", "User") }}. Your SOS will be linked to your account.</p>
+                {% else %}
+                    <p class="account-notice">
+                        <strong>Guest SOS enabled:</strong> You can request help without logging in.
+                        <a href="{{ url_for('login') }}">Login</a> or
+                        <a href="{{ url_for('register') }}">Register</a> if you prefer.
+                    </p>
+                {% endif %}
+
+                <label class="field-label" for="emergency_type">Emergency Type</label>
+                <select id="emergency_type" class="field-select">
+                    <option value="Medical">Medical</option>
+                    <option value="Police">Police</option>
+                    <option value="Fire">Fire</option>
+                    <option value="Accident">Accident</option>
+                    <option value="Other">Other</option>
+                </select>
+
+                <div id="location-status" class="location-status">Getting your location...</div>
+
+                <button type="button" id="sos-button" class="sos-button">🚨 SEND SOS</button>
+                <div id="sos-result" class="status-message" role="status" aria-live="polite"></div>
+
+                <div class="demo-notice">
+                    <strong>Important:</strong> This project saves SOS requests and internal demo alert records.
+                    It does not automatically contact or dispatch real emergency services. ETA is approximate,
+                    not based on live traffic.
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Nearby Services</h2>
+                <p class="muted">Matching services within 10 km of your location.</p>
+                <div id="service-list" class="service-list">
+                    <p class="muted">Loading nearby services...</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Live Location & Service Map</h2>
+            <p class="muted">Your location and matching service markers appear here.</p>
+            <div id="resilink-map"></div>
+            <p class="muted" style="margin-top:12px">
+                Location updates depend on your browser's GPS permission.
+            </p>
+        </section>
+    </div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+(() => {
+    "use strict";
+
+    const RADIUS_KM = 10;
+    const SPEED_KMH = 25;
+    const ETA_BUFFER_MINUTES = 2;
+
+    const typeSelect = document.getElementById("emergency_type");
+    const serviceList = document.getElementById("service-list");
+    const locationStatus = document.getElementById("location-status");
+    const sosButton = document.getElementById("sos-button");
+    const sosResult = document.getElementById("sos-result");
+    const refreshButton = document.getElementById("refresh-services");
+
+    let latitude = null;
+    let longitude = null;
+    let userMarker = null;
+    let radiusCircle = null;
+    let serviceMarkers = L.layerGroup();
+
+    const map = L.map("resilink-map").setView([21.1702, 72.8311], 12);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    serviceMarkers.addTo(map);
+
+    function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, c => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;",
+            '"': "&quot;", "'": "&#39;"
+        })[c]);
+    }
+
+    function getPosition() {
+        return new Promise((resolve, reject) => {
+            if (!navigator.geolocation) {
+                reject(new Error("This browser does not support GPS location."));
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                p => resolve({
+                    latitude: p.coords.latitude,
+                    longitude: p.coords.longitude
+                }),
+                e => {
+                    let message = "Unable to get your location.";
+                    if (e.code === e.PERMISSION_DENIED) {
+                        message = "Location permission denied. Allow location access and try again.";
+                    } else if (e.code === e.TIMEOUT) {
+                        message = "GPS request timed out. Please try again.";
+                    }
+                    reject(new Error(message));
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+            );
+        });
+    }
+
+    function showUserLocation() {
+        if (latitude === null || longitude === null) return;
+
+        const point = [latitude, longitude];
+
+        if (!userMarker) {
+            userMarker = L.marker(point).addTo(map).bindPopup("Your current location");
+        } else {
+            userMarker.setLatLng(point);
+        }
+
+        if (!radiusCircle) {
+            radiusCircle = L.circle(point, {
+                radius: RADIUS_KM * 1000,
+                color: "#2563eb",
+                fillColor: "#60a5fa",
+                fillOpacity: 0.08
+            }).addTo(map);
+        } else {
+            radiusCircle.setLatLng(point);
+        }
+    }
+
+    function distanceKm(lat1, lon1, lat2, lon2) {
+        const rad = value => value * Math.PI / 180;
+        const dLat = rad(lat2 - lat1);
+        const dLon = rad(lon2 - lon1);
+
+        const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(rad(lat1)) * Math.cos(rad(lat2)) *
+            Math.sin(dLon / 2) ** 2;
+
+        return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
+    }
+
+    function estimateETA(distance) {
+        return Math.max(1, Math.ceil(distance / SPEED_KMH * 60 + ETA_BUFFER_MINUTES));
+    }
+
+    function serviceMatches(service, emergencyType) {
+        const type = String(service.type || service.service_type || "").toLowerCase();
+
+        if (emergencyType === "Other") return true;
+        if (emergencyType === "Medical") {
+            return ["hospital", "clinic", "medical", "ambulance"].some(x => type.includes(x));
+        }
+        if (emergencyType === "Police") return type.includes("police");
+        if (emergencyType === "Fire") return type.includes("fire");
+        if (emergencyType === "Accident") {
+            return ["hospital", "clinic", "medical", "ambulance", "police"].some(x => type.includes(x));
+        }
+        return true;
+    }
+
+    async function loadServices() {
+        if (latitude === null || longitude === null) {
+            serviceList.innerHTML = "<p class='muted'>Your GPS location is required to find nearby services.</p>";
+            return;
+        }
+
+        serviceList.innerHTML = "<p class='muted'>Searching nearby services...</p>";
+
+        try {
+            const params = new URLSearchParams({
+                latitude: String(latitude),
+                longitude: String(longitude),
+                emergency_type: typeSelect.value
+            });
+
+            const response = await fetch("/api/services?" + params, {
+                credentials: "same-origin",
+                headers: { "Accept": "application/json" }
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || data.error || "Could not load services.");
+            }
+
+            renderServices(data.services || []);
+        } catch (error) {
+            serviceMarkers.clearLayers();
+            serviceList.innerHTML = `<p class="muted">${escapeHtml(error.message)}</p>`;
+        }
+    }
+
+    function renderServices(services) {
+        serviceMarkers.clearLayers();
+
+        const matched = services.filter(s => serviceMatches(s, typeSelect.value));
+
+        if (!matched.length) {
+            serviceList.innerHTML = "<p class='muted'>No matching services found within 10 km.</p>";
+            return;
+        }
+
+        matched.sort((a, b) => {
+            const da = Number(a.distance_km);
+            const db = Number(b.distance_km);
+            return da - db;
+        });
+
+        const bounds = L.latLngBounds([[latitude, longitude]]);
+
+        serviceList.innerHTML = matched.map((service, index) => {
+            const lat = Number(service.latitude);
+            const lon = Number(service.longitude);
+            const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+
+            const backendDistance = Number(service.distance_km);
+            const distance = Number.isFinite(backendDistance)
+                ? backendDistance
+                : (hasCoords ? distanceKm(latitude, longitude, lat, lon) : null);
+
+            const eta = distance === null ? null : estimateETA(distance);
+            const distanceText = distance === null ? "Unavailable" : distance.toFixed(2) + " km";
+            const etaText = eta === null ? "Unavailable" : "~" + eta + " min";
+
+            if (hasCoords) {
+                bounds.extend([lat, lon]);
+
+                L.marker([lat, lon]).addTo(serviceMarkers).bindPopup(
+                    "<strong>" + escapeHtml(service.name) + "</strong><br>" +
+                    escapeHtml(service.type || service.service_type || "Service") +
+                    "<br>Distance: " + escapeHtml(distanceText) +
+                    "<br>Estimated time: " + escapeHtml(etaText)
+                );
+            }
+
+            const routeUrl = hasCoords
+                ? "https://www.google.com/maps/dir/?api=1&destination=" +
+                    encodeURIComponent(lat + "," + lon)
+                : "";
+
+            return `
+                <article class="service-card">
+                    <h3>${index + 1}. ${escapeHtml(service.name || "Emergency Service")}</h3>
+                    <p><strong>Type:</strong> ${escapeHtml(service.type || service.service_type || "Service")}</p>
+                    <div class="service-metrics">
+                        <div class="metric">
+                            <span class="metric-label">📍 Distance</span>
+                            <span class="metric-value">${escapeHtml(distanceText)}</span>
+                        </div>
+                        <div class="metric">
+                            <span class="metric-label">⏱ Approx. time</span>
+                            <span class="metric-value">${escapeHtml(etaText)}</span>
+                        </div>
+                    </div>
+                    <p><strong>Address:</strong> ${escapeHtml(service.address || "Address unavailable")}</p>
+                    ${service.phone ? `<p><strong>Phone:</strong> ${escapeHtml(service.phone)}</p>` : ""}
+                    ${routeUrl ? `<a class="map-link" href="${routeUrl}" target="_blank" rel="noopener noreferrer">View route on Google Maps ↗</a>` : ""}
+                </article>`;
+        }).join("");
+
+        map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+    }
+
+    async function refreshLocation() {
+        refreshButton.disabled = true;
+        locationStatus.textContent = "Getting GPS location...";
+
+        try {
+            const position = await getPosition();
+            latitude = position.latitude;
+            longitude = position.longitude;
+
+            showUserLocation();
+            map.setView([latitude, longitude], 13);
+
+            locationStatus.textContent = "GPS location available. Searching within 10 km.";
+            await loadServices();
+        } catch (error) {
+            locationStatus.textContent = error.message;
+        } finally {
+            refreshButton.disabled = false;
+        }
+    }
+
+    async function sendSOS() {
+        sosButton.disabled = true;
+        sosResult.textContent = "Getting location and submitting SOS...";
+
+        try {
+            const position = await getPosition();
+            latitude = position.latitude;
+            longitude = position.longitude;
+            showUserLocation();
+
+            const response = await fetch("/api/emergency", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
+                body: JSON.stringify({
+                    latitude,
+                    longitude,
+                    emergency_type: typeSelect.value
+                })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || data.message || "SOS could not be submitted.");
+            }
+
+            const id = data.emergency_id;
+            sosResult.textContent =
+                "SOS saved successfully. Request ID: #" + id +
+                ". Status: " + (data.status || "Pending") +
+                ". No real emergency service has been contacted.";
+
+            locationStatus.textContent = "Location submitted with your SOS.";
+            await loadServices();
+        } catch (error) {
+            sosResult.textContent = error.message;
+        } finally {
+            sosButton.disabled = false;
+        }
+    }
+
+    typeSelect.addEventListener("change", loadServices);
+    refreshButton.addEventListener("click", refreshLocation);
+    sosButton.addEventListener("click", sendSOS);
+
+    refreshLocation();
+
+    if (navigator.geolocation) {
+        navigator.geolocation.watchPosition(position => {
+            latitude = position.coords.latitude;
+            longitude = position.coords.longitude;
+            showUserLocation();
+        }, () => {}, {
+            enableHighAccuracy: true,
+            maximumAge: 10000,
+            timeout: 15000
+        });
+    }
+})();
+</script>
+{% endblock %}
