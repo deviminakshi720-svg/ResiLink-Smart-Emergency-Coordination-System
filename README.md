@@ -27,29 +27,6 @@ The main aim of this project is to make emergency assistance easier to access th
  Leaflet.js 
  OpenStreetMap 
 
-**Project Structure**
-
-ResiLink/
-│
-├── app.py
-├── backend.py
-├── view_database.py
-├── resilink.db
-│
-├── templates/
-│   ├── base.html
-│   ├── index.html
-│   ├── login.html
-│   ├── register.html
-│   ├── dashboard.html
-│   └── error.html
-│
-├── static/
-│   └── style.css
-│
-└── README.md
-
-
 **How It Works**
 
 1. Open the ResiLink website.
